@@ -2,3 +2,6 @@ traffic-junction.avi
 yolo11n.pt
 crosswalk_roi.json
 pedestrian_counts.csv
+.venv/
+__pycache__/
+*.json.tmp

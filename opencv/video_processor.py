@@ -88,6 +88,8 @@ def write_csv(output: Path, counts: dict[int, int], observed_minutes: int,
 
 
 def process_video(args: argparse.Namespace) -> None:
+    if not 0 < args.scale <= 1:
+        raise ValueError("--scale must be greater than 0 and at most 1")
     # Import here so the ROI helper can be used without the Ultralytics package.
     try:
         from ultralytics import YOLO
@@ -105,53 +107,70 @@ def process_video(args: argparse.Namespace) -> None:
     if not ok:
         capture.release()
         raise RuntimeError("The video contains no readable frames")
+    source_height, source_width = first_frame.shape[:2]
     polygon = load_or_select_polygon(first_frame, args.roi)
+    requested_processing_fps = args.processing_fps if args.processing_fps is not None else fps
+    if not np.isfinite(requested_processing_fps) or requested_processing_fps <= 0:
+        raise ValueError("--processing-fps must be greater than zero")
+    processing_fps = min(requested_processing_fps, fps)
+    output_width = max(1, int(round(source_width * args.scale)))
+    output_height = max(1, int(round(source_height * args.scale)))
+    processed_polygon = np.rint(polygon * args.scale).astype(np.int32)
 
     model = YOLO(args.model)
     minute_counts: dict[int, int] = defaultdict(int)
     # Track IDs that have been inside the polygon and those already counted.
     entered: set[int] = set()
     counted: set[int] = set()
-    frame_index = 0
+    source_frame_index = 0
+    processed_frames = 0
+    next_sample_time = 0.0
     writer = None
     if args.annotated:
-        height, width = first_frame.shape[:2]
         args.annotated.parent.mkdir(parents=True, exist_ok=True)
-        writer = cv2.VideoWriter(str(args.annotated), cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height))
+        writer = cv2.VideoWriter(str(args.annotated), cv2.VideoWriter_fourcc(*"mp4v"),
+                                 processing_fps, (output_width, output_height))
 
     try:
         while ok:
-            result = model.track(
-                first_frame, persist=True, tracker="bytetrack.yaml", classes=[0],
-                conf=args.confidence, iou=args.iou, verbose=False,
-            )[0]
-            canvas = first_frame.copy()
-            cv2.polylines(canvas, [polygon], True, (0, 255, 255), 2)
-            if result.boxes is not None and result.boxes.id is not None:
-                boxes = result.boxes.xyxy.cpu().numpy()
-                ids = result.boxes.id.int().cpu().tolist()
-                for box, track_id in zip(boxes, ids):
-                    x1, y1, x2, y2 = box.astype(int)
-                    center = (int((x1 + x2) / 2), int((y1 + y2) / 2))
-                    inside = cv2.pointPolygonTest(polygon, center, False) >= 0
-                    if inside:
-                        entered.add(track_id)
-                    elif track_id in entered and track_id not in counted:
-                        counted.add(track_id)
-                        minute_counts[frame_index // max(1, int(fps * 60))] += 1
-                    color = (0, 220, 0) if inside else (255, 120, 0)
-                    cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2)
-                    cv2.putText(canvas, f"ID {track_id}", (x1, max(20, y1 - 6)),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)
-            cv2.putText(canvas, f"Completed crossings: {len(counted)}", (15, 30),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
-            if writer:
-                writer.write(canvas)
-            if args.preview:
-                cv2.imshow("Pedestrian crossing counter", canvas)
-                if cv2.waitKey(1) & 0xFF == ord("q"):
-                    break
-            frame_index += 1
+            timestamp = source_frame_index / fps
+            if timestamp + 0.5 / fps >= next_sample_time:
+                frame = first_frame
+                if args.scale != 1.0:
+                    frame = cv2.resize(frame, (output_width, output_height), interpolation=cv2.INTER_AREA)
+                result = model.track(
+                    frame, persist=True, tracker="bytetrack.yaml", classes=[0],
+                    conf=args.confidence, iou=args.iou, verbose=False,
+                )[0]
+                canvas = frame.copy()
+                cv2.polylines(canvas, [processed_polygon], True, (0, 255, 255), 2)
+                if result.boxes is not None and result.boxes.id is not None:
+                    boxes = result.boxes.xyxy.cpu().numpy()
+                    ids = result.boxes.id.int().cpu().tolist()
+                    for box, track_id in zip(boxes, ids):
+                        x1, y1, x2, y2 = box.astype(int)
+                        center = (int((x1 + x2) / 2), int((y1 + y2) / 2))
+                        inside = cv2.pointPolygonTest(processed_polygon, center, False) >= 0
+                        if inside:
+                            entered.add(track_id)
+                        elif track_id in entered and track_id not in counted:
+                            counted.add(track_id)
+                            minute_counts[int(timestamp // 60)] += 1
+                        color = (0, 220, 0) if inside else (255, 120, 0)
+                        cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2)
+                        cv2.putText(canvas, f"ID {track_id}", (x1, max(20, y1 - 6)),
+                                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)
+                cv2.putText(canvas, f"Completed crossings: {len(counted)}", (15, 30),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
+                if writer:
+                    writer.write(canvas)
+                if args.preview:
+                    cv2.imshow("Pedestrian crossing counter", canvas)
+                    if cv2.waitKey(1) & 0xFF == ord("q"):
+                        break
+                processed_frames += 1
+                next_sample_time += 1.0 / processing_fps
+            source_frame_index += 1
             ok, first_frame = capture.read()
     finally:
         capture.release()
@@ -159,10 +178,12 @@ def process_video(args: argparse.Namespace) -> None:
             writer.release()
         cv2.destroyAllWindows()
 
-    duration = frame_index / fps
+    duration = source_frame_index / fps
+    if frame_count > 0 and source_frame_index >= frame_count:
+        duration = frame_count / fps
     observed_minutes = max(1, int(np.ceil(duration / 60)))
     write_csv(args.output, minute_counts, observed_minutes, len(counted), fps)
-    print(f"Counted {len(counted)} completed crossings. CSV: {args.output}")
+    print(f"Counted {len(counted)} completed crossings across {processed_frames} frames. CSV: {args.output}")
 
 
 def parse_args() -> argparse.Namespace:
@@ -174,6 +195,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--annotated", type=Path, help="Optional path for an annotated MP4 output")
     parser.add_argument("--confidence", type=float, default=0.25, help="Detection confidence threshold")
     parser.add_argument("--iou", type=float, default=0.7, help="NMS IoU threshold")
+    parser.add_argument("--processing-fps", type=float, help="Maximum inference/tracking rate (default: source video FPS)")
+    parser.add_argument("--scale", type=float, default=1.0,
+                        help="Resize factor before inference, from greater than 0 to 1 (e.g. 0.5 halves each dimension)")
     parser.add_argument("--preview", action="store_true", help="Display annotated video while processing; press q to stop")
     return parser.parse_args()
 

@@ -20,9 +20,15 @@ YOLO weights are downloaded by Ultralytics on first use if they are not present 
 python opencv/video_processor.py path/to/intersection.mp4 \
   --output results/pedestrian_counts.csv \
   --roi results/crosswalk_roi.json \
+  --processing-fps 10 \
+  --scale 0.5 \
   --annotated results/annotated.mp4 \
   --preview
 ```
+
+`--processing-fps` sets the maximum rate at which frames are sent to YOLO and ByteTrack; it defaults to the video's source FPS. For example, `--processing-fps 10` processes at most 10 frames per second. `--scale` resizes frames before inference and preview: `0.5` halves width and height (one quarter the pixels), while `1.0` keeps the original dimensions. The crosswalk is selected and saved in source-frame coordinates, then scaled automatically for inference. Minute buckets continue to use source-video timestamps. The annotated MP4 is written at the selected processing rate and resized dimensions.
+
+Lower processing rates and smaller frames can reduce runtime, but may miss brief crossings or make distant pedestrians harder to detect. Compare the resulting counts with human labels before choosing settings.
 
 On first run, click at least three crosswalk boundary points in the first frame and press Enter. Press `u` to undo a point or Escape to cancel. The polygon is saved to the ROI JSON and reused on later runs. Delete that file or pass a new `--roi` path to draw another polygon. The ROI coordinates are tied to the video's frame dimensions and camera view.
 

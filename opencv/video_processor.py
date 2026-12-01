@@ -13,6 +13,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
+import time
 
 import cv2
 import numpy as np
@@ -204,7 +205,10 @@ def parse_args() -> argparse.Namespace:
 
 if __name__ == "__main__":
     try:
+        start = time.perf_counter()
         process_video(parse_args())
+        end = time.perf_counter()
+        print(f"Total runtime: {end - start:.6f}s")
     except (RuntimeError, ValueError, OSError, json.JSONDecodeError) as error:
         print(f"Error: {error}", file=sys.stderr)
         sys.exit(1)

@@ -1,0 +1,18 @@
+{
+ "version": 1,
+ "video": "rain_night.mkv",
+ "fps": 20.0,
+ "total_frames": 6000,
+ "labeler": "JS",
+ "events": [
+  5027,
+  5039,
+  5059
+ ],
+ "watched_intervals": [
+  [
+   0,
+   5999
+  ]
+ ]
+}

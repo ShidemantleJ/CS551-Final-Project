@@ -1,0 +1,22 @@
+{
+ "version": 1,
+ "video": "rain_day.mkv",
+ "fps": 20.0,
+ "total_frames": 5996,
+ "labeler": "JS",
+ "events": [
+  393,
+  961,
+  1037,
+  1049,
+  1407,
+  2763,
+  4339
+ ],
+ "watched_intervals": [
+  [
+   0,
+   5995
+  ]
+ ]
+}

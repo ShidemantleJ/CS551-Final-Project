@@ -5,3 +5,5 @@ pedestrian_counts.csv
 .venv/
 __pycache__/
 *.json.tmp
+*.mkv
+yolo11s.pt

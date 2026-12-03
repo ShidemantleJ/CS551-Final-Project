@@ -1,0 +1,28 @@
+[1/13] Running baseline: {'model': 'yolo11n.pt', 'confidence': 0.25, 'iou': 0.7, 'processing_fps': None, 'scale': 1.0}
+[1/13] skipped (saved result); count=207; runtime=from saved result
+[2/13] Running model_yolo11sppt: {'model': 'yolo11s.pt', 'confidence': 0.25, 'iou': 0.7, 'processing_fps': None, 'scale': 1.0}
+[2/13] skipped (saved result); count=198; runtime=from saved result
+[3/13] Running confidence_0p1: {'model': 'yolo11n.pt', 'confidence': 0.1, 'iou': 0.7, 'processing_fps': None, 'scale': 1.0}
+[3/13] success; count=223; runtime=2092.96045s
+[4/13] Running confidence_0p4: {'model': 'yolo11n.pt', 'confidence': 0.4, 'iou': 0.7, 'processing_fps': None, 'scale': 1.0}
+[4/13] success; count=188; runtime=2079.164187s
+[5/13] Running confidence_0p6: {'model': 'yolo11n.pt', 'confidence': 0.6, 'iou': 0.7, 'processing_fps': None, 'scale': 1.0}
+[5/13] success; count=131; runtime=2147.39893s
+[6/13] Running iou_0p5: {'model': 'yolo11n.pt', 'confidence': 0.25, 'iou': 0.5, 'processing_fps': None, 'scale': 1.0}
+[6/13] success; count=187; runtime=2153.850427s
+[7/13] Running iou_0p8: {'model': 'yolo11n.pt', 'confidence': 0.25, 'iou': 0.8, 'processing_fps': None, 'scale': 1.0}
+[7/13] success; count=261; runtime=2202.664923s
+[8/13] Running iou_0p9: {'model': 'yolo11n.pt', 'confidence': 0.25, 'iou': 0.9, 'processing_fps': None, 'scale': 1.0}
+[8/13] success; count=419; runtime=1954.88204s
+[9/13] Running processing_fps_5p0: {'model': 'yolo11n.pt', 'confidence': 0.25, 'iou': 0.7, 'processing_fps': 5.0, 'scale': 1.0}
+[9/13] success; count=109; runtime=385.86421s
+[10/13] Running processing_fps_10p0: {'model': 'yolo11n.pt', 'confidence': 0.25, 'iou': 0.7, 'processing_fps': 10.0, 'scale': 1.0}
+[10/13] success; count=163; runtime=778.846058s
+[11/13] Running processing_fps_15p0: {'model': 'yolo11n.pt', 'confidence': 0.25, 'iou': 0.7, 'processing_fps': 15.0, 'scale': 1.0}
+[11/13] success; count=179; runtime=1217.586564s
+[12/13] Running scale_0p5: {'model': 'yolo11n.pt', 'confidence': 0.25, 'iou': 0.7, 'processing_fps': None, 'scale': 0.5}
+[12/13] success; count=186; runtime=1891.760773s
+[13/13] Running scale_0p75: {'model': 'yolo11n.pt', 'confidence': 0.25, 'iou': 0.7, 'processing_fps': None, 'scale': 0.75}
+[13/13] success; count=211; runtime=2050.430679s
+Summary: /home/shides/Documents/CS551-Final-Project/hyperparameter_results/summary.csv
+Details: /home/shides/Documents/CS551-Final-Project/hyperparameter_results/summary.json

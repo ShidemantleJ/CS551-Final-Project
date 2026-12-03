@@ -34,10 +34,32 @@ On first run, click at least three crosswalk boundary points in the first frame 
 
 The preview is optional; `q` stops processing early. The output CSV includes one row for each observed video minute (including zero counts), a total, and the source frame rate. Counts are attributed to the minute in which the track exits the crosswalk.
 
+## Hyperparameter experiments
+
+Create or select the ROI once, then run the sweep with that saved polygon:
+
+```bash
+python opencv/hyperparameter_sweep.py path/to/intersection.mp4 \
+  --roi path/to/crosswalk_roi.json \
+  --output-dir results/hyperparameter_sweep
+```
+
+The script runs the defaults as a baseline, followed by one-at-a-time variants
+for model, confidence threshold, IoU threshold, processing FPS, and scale. It
+writes an individual pedestrian-count CSV for every run, plus `summary.csv` and
+`summary.json` with the settings, total crossing count, status, and wall-clock
+runtime. The numbered progress output shows the completed run count. Re-running
+the command skips any run with a readable saved count CSV, so interrupted sweeps
+resume automatically. Delete a run's CSV to force it to run again. Runtime
+includes starting Python, loading the model, and processing the video, so it
+reflects the cost of a complete run. The configured candidate values are at the
+top of `opencv/hyperparameter_sweep.py` and can be edited for the experiment.
+Every trial uses the same ROI and starts a fresh tracker.
+
 ## Counting behavior and limits
 
 - Only COCO's person class is tracked.
-- A crossing means the track center enters the polygon and later leaves it. Someone who is inside at the end of the video is not counted.
+- A crossing is counted after the estimated foot point (the bottom-center of the person's detection box) enters the polygon and then leaves it, or the tracked box reaches the edge of the video frame. The frame-edge rule covers crosswalks that continue out of view. Someone who remains inside the polygon and frame at the end of the video is not counted.
 - ByteTrack IDs can fragment during occlusion or merge nearby people. The total is therefore an estimate and should be compared with human labels.
 - The default model is `yolo11n.pt`; pass `--model` with another Ultralytics model or local weights as needed.
 

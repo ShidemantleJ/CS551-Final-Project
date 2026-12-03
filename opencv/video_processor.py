@@ -1,7 +1,10 @@
-"""Count completed pedestrian crossings in an intersection video.
+"""Count pedestrians that pass through a selected crosswalk region.
 
-The crosswalk is a polygon drawn on the first video frame. A pedestrian is
-counted once their tracked center enters and subsequently leaves that polygon.
+OpenCV reads the video and lets the user mark the visible crosswalk as a
+polygon. YOLO detects people and ByteTrack assigns IDs across sampled frames.
+A track is counted once after its estimated foot point has entered the polygon
+and it later leaves the polygon or reaches a video-frame edge. This edge rule
+handles crosswalks that continue beyond the camera view.
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ WINDOW_NAME = "Select crosswalk"
 
 
 def select_crosswalk(frame: np.ndarray) -> np.ndarray:
-    """Let the user click polygon corners; Enter closes and accepts it."""
+    """Collect at least three clicked corners to define the crosswalk polygon."""
     points: list[tuple[int, int]] = []
     preview = frame.copy()
 
@@ -62,6 +65,8 @@ def select_crosswalk(frame: np.ndarray) -> np.ndarray:
 
 
 def load_or_select_polygon(frame: np.ndarray, roi_path: Path | None) -> np.ndarray:
+    # Reuse saved source-frame coordinates for the same camera view; otherwise
+    # draw a new region and persist it so later runs do not need another setup.
     if roi_path and roi_path.exists():
         data = json.loads(roi_path.read_text(encoding="utf-8"))
         polygon = np.asarray(data["points"], dtype=np.int32)
@@ -77,6 +82,8 @@ def load_or_select_polygon(frame: np.ndarray, roi_path: Path | None) -> np.ndarr
 
 def write_csv(output: Path, counts: dict[int, int], observed_minutes: int,
               total_crossings: int, fps: float) -> None:
+    # Include empty minutes so the spreadsheet represents the entire video,
+    # including intervals in which no completed crossings were detected.
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
@@ -110,17 +117,22 @@ def process_video(args: argparse.Namespace) -> None:
         raise RuntimeError("The video contains no readable frames")
     source_height, source_width = first_frame.shape[:2]
     polygon = load_or_select_polygon(first_frame, args.roi)
+    # Sampling rate controls how often detection/tracking runs. Input frames
+    # are still decoded in order, and source timestamps remain the time base.
     requested_processing_fps = args.processing_fps if args.processing_fps is not None else fps
     if not np.isfinite(requested_processing_fps) or requested_processing_fps <= 0:
         raise ValueError("--processing-fps must be greater than zero")
     processing_fps = min(requested_processing_fps, fps)
     output_width = max(1, int(round(source_width * args.scale)))
     output_height = max(1, int(round(source_height * args.scale)))
+    # The ROI was drawn at source resolution, so scale its points together
+    # with each resized frame before testing whether a person is inside it.
     processed_polygon = np.rint(polygon * args.scale).astype(np.int32)
 
     model = YOLO(args.model)
     minute_counts: dict[int, int] = defaultdict(int)
-    # Track IDs that have been inside the polygon and those already counted.
+    # `entered` remembers tracks that have ever reached the crosswalk. A track
+    # ID is counted only once, even if later detections leave and re-enter.
     entered: set[int] = set()
     counted: set[int] = set()
     source_frame_index = 0
@@ -134,6 +146,9 @@ def process_video(args: argparse.Namespace) -> None:
 
     try:
         while ok:
+            # Compare each source-frame timestamp to the next desired sample
+            # time. This supports non-integer rate ratios (for example, 29.97
+            # FPS source video sampled at 10 FPS) without changing minute bins.
             timestamp = source_frame_index / fps
             if timestamp + 0.5 / fps >= next_sample_time:
                 frame = first_frame
@@ -145,23 +160,40 @@ def process_video(args: argparse.Namespace) -> None:
                 )[0]
                 canvas = frame.copy()
                 cv2.polylines(canvas, [processed_polygon], True, (0, 255, 255), 2)
+                frame_height, frame_width = frame.shape[:2]
                 if result.boxes is not None and result.boxes.id is not None:
                     boxes = result.boxes.xyxy.cpu().numpy()
                     ids = result.boxes.id.int().cpu().tolist()
                     for box, track_id in zip(boxes, ids):
                         x1, y1, x2, y2 = box.astype(int)
-                        center = (int((x1 + x2) / 2), int((y1 + y2) / 2))
-                        inside = cv2.pointPolygonTest(processed_polygon, center, False) >= 0
+                        # The box's bottom-center is a simple estimate of the
+                        # pedestrian's feet. It is more representative of the
+                        # ground location than the center of the full body box.
+                        foot_point = (int((x1 + x2) / 2), int(y2))
+                        # Draw the exact point used by the crossing rule.
+                        cv2.circle(canvas, foot_point, 9, (0, 0, 255), -1)
+                        inside = cv2.pointPolygonTest(processed_polygon, foot_point, False) >= 0
+                        # A box touching any image boundary indicates the
+                        # pedestrian may have continued along a crosswalk
+                        # hidden beyond the camera's field of view.
+                        exits_frame = x1 <= 0 or y1 <= 0 or x2 >= frame_width - 1 or y2 >= frame_height - 1
+                        # Save this before updating `entered`: a new track first
+                        # seen at the frame edge should not count immediately.
+                        had_entered = track_id in entered
                         if inside:
                             entered.add(track_id)
-                        elif track_id in entered and track_id not in counted:
+                        # Count on leaving the marked region, or on reaching a
+                        # frame edge after entering. The track ID guard avoids
+                        # duplicate counts. The event belongs to this source
+                        # timestamp's minute (minute 1 spans seconds 0–59.999).
+                        if had_entered and track_id not in counted and (not inside or exits_frame):
                             counted.add(track_id)
                             minute_counts[int(timestamp // 60)] += 1
                         color = (0, 220, 0) if inside else (255, 120, 0)
                         cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2)
                         cv2.putText(canvas, f"ID {track_id}", (x1, max(20, y1 - 6)),
                                     cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)
-                cv2.putText(canvas, f"Completed crossings: {len(counted)}", (15, 30),
+                cv2.putText(canvas, f"{len(counted)} completed crossings", (15, 30),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
                 if writer:
                     writer.write(canvas)
@@ -171,6 +203,8 @@ def process_video(args: argparse.Namespace) -> None:
                         break
                 processed_frames += 1
                 next_sample_time += 1.0 / processing_fps
+            # Advance source time on every decoded frame, including frames
+            # skipped for inference, so event timing and duration stay correct.
             source_frame_index += 1
             ok, first_frame = capture.read()
     finally:

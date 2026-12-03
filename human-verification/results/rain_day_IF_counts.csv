@@ -1,0 +1,12 @@
+minute,start_time_seconds,end_time_seconds,pedestrian_crossings,reviewed
+1,0,60,4,yes
+2,60,120,1,yes
+3,120,180,1,yes
+4,180,240,0,yes
+5,240,300,0,yes
+
+total_pedestrian_crossings,6
+video_fps,20.0
+labeler,IF
+video,rain_day.mkv
+reviewed_minutes,5/5

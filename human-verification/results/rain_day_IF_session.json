@@ -1,0 +1,21 @@
+{
+ "version": 1,
+ "video": "rain_day.mkv",
+ "fps": 20.0,
+ "total_frames": 5996,
+ "labeler": "IF",
+ "events": [
+  284,
+  949,
+  973,
+  985,
+  1334,
+  2568
+ ],
+ "watched_intervals": [
+  [
+   0,
+   5995
+  ]
+ ]
+}
